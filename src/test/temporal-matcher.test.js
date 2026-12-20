@@ -863,4 +863,90 @@ describe('getCurrentItems', () => {
 			}
 		});
 	});
+
+	describe('cluster', () => {
+		const month = (n, code, name) => ({ uri: `month/${n}`, name, type: 'Month', calendarUri: GREGORIAN_CAL_URI, temporalMonthCode: code });
+		const dec = month(12, 'M12', 'December');
+		const jan = month(1, 'M01', 'January');
+		const jun = month(6, 'M06', 'June');
+		const christmas = { uri: 'festival/1', name: 'Christmas', type: 'Festival', monthUri: 'month/12', dayOfMonth: 25 };
+		const boxingDay = { uri: 'festival/5', name: 'Boxing Day', type: 'Festival', monthUri: 'month/12', dayOfMonth: 26 };
+		const newYear = { uri: 'festival/7', name: 'New Year', type: 'Festival', monthUri: 'month/1', dayOfMonth: 1 };
+		const midsummer = { uri: 'festival/19', name: 'Midsummer', type: 'Festival', monthUri: 'month/6', dayOfMonth: 20 };
+		const undated = { uri: 'festival/10', name: 'Easter', type: 'Festival', monthUri: null, dayOfMonth: null };
+		const birthOfJesus = { uri: 'event/25', name: 'Birth of Jesus', type: 'HistoricalEvent' };
+		const days = [1, 2, 3, 4, 5, 6, 7].map(n => ({ uri: `day/${n}`, name: `Day${n}`, type: 'DayOfWeek', order: n }));
+		const cache = makeCache({
+			daysOfWeek: days,
+			months: [dec, jan, jun],
+			calendars: gregorianCalendars(),
+			festivals: [christmas, boxingDay, newYear, midsummer, undated],
+			historicalEvents: new Map([[birthOfJesus.uri, birthOfJesus]]),
+			commemoratesMap: new Map([['festival/1', [birthOfJesus.uri]], ['festival/5', [birthOfJesus.uri]]]),
+			festivalPeriods: new Map([['festival/7', [{ startMonthUri: 'month/12', startDay: 31, durationDays: 3 }]]]),
+		});
+		const clusterOf = (result, uri) => result.items.find(i => i.uri === uri)?.cluster;
+
+		it('puts a festival, its month and its commemorated event in one cluster ', () => {
+			const result = getCurrentItems(cache, new Date('2026-12-25T12:00:00Z'));
+			assert.equal(clusterOf(result, 'festival/1'), 'month/12');
+			assert.equal(clusterOf(result, 'month/12'), 'month/12');
+			assert.equal(clusterOf(result, 'event/25'), 'month/12');
+		});
+
+		it('gives DayOfWeek its own cluster', () => {
+			const result = getCurrentItems(cache, new Date('2026-12-25T12:00:00Z'));
+			const day = result.items.find(i => i.type === 'DayOfWeek');
+			assert.equal(day.cluster, day.uri);
+		});
+
+		it('keeps New Year in January\'s cluster on 31 Dec, when its period makes it current', () => {
+			const result = getCurrentItems(cache, new Date('2026-12-31T12:00:00Z'));
+			assert.equal(clusterOf(result, 'festival/7'), 'month/1');
+			assert.equal(clusterOf(result, 'month/12'), 'month/12');
+		});
+
+		it('shares a month cluster between festivals of the same month', () => {
+			const result = getCurrentItems(cache, new Date('2026-12-26T12:00:00Z'));
+			assert.equal(clusterOf(result, 'festival/5'), 'month/12');
+		});
+
+		it('uses the first current festival\'s cluster for a shared commemorated event', () => {
+			// On 31 Dec both New Year (January) and Christmas (December, via a period) are current
+			// and both commemorate the event, so the first in iteration order decides its cluster.
+			const shared = {
+				...cache,
+				commemoratesMap: new Map([['festival/1', [birthOfJesus.uri]], ['festival/7', [birthOfJesus.uri]]]),
+				festivalPeriods: new Map([
+					['festival/7', [{ startMonthUri: 'month/12', startDay: 31, durationDays: 3 }]],
+					['festival/1', [{ startMonthUri: 'month/12', startDay: 24, durationDays: 10 }]],
+				]),
+			};
+			const now = new Date('2026-12-31T12:00:00Z');
+			const newYearFirst = getCurrentItems(makeCache({ ...shared, festivals: [newYear, christmas] }), now);
+			const christmasFirst = getCurrentItems(makeCache({ ...shared, festivals: [christmas, newYear] }), now);
+			assert.equal(clusterOf(newYearFirst, 'event/25'), 'month/1');
+			assert.equal(clusterOf(christmasFirst, 'event/25'), 'month/12');
+		});
+
+		it('uses its own URI for a festival with no month', () => {
+			const noMonthCache = makeCache({
+				...cache,
+				festivals: [{ ...undated, periods: undefined }],
+				festivalPeriods: new Map([['festival/10', [{ startMonthUri: 'month/12', startDay: null, durationDays: null }]]]),
+			});
+			const result = getCurrentItems(noMonthCache, new Date('2026-12-25T12:00:00Z'));
+			assert.equal(clusterOf(result, 'festival/10'), 'festival/10');
+		});
+
+		it('gives every item a cluster', () => {
+			for (const iso of ['2026-06-20', '2026-12-25', '2026-12-31', '2027-01-01']) {
+				const result = getCurrentItems(cache, new Date(`${iso}T12:00:00Z`));
+				for (const item of result.items) {
+					assert.equal(typeof item.cluster, 'string', `${item.uri} on ${iso}`);
+					assert.ok(item.cluster.length > 0);
+				}
+			}
+		});
+	});
 });
