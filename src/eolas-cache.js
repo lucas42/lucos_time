@@ -62,7 +62,6 @@ function buildCacheFromJson(daysOfWeekData, calendarsData, monthsData, festivals
 			startMonthUri: fp.start_month ? fp.start_month.uri : null,
 			startDay: fp.start_day !== null && fp.start_day !== undefined ? fp.start_day : null,
 			durationDays: fp.duration_days !== null && fp.duration_days !== undefined ? fp.duration_days : null,
-			// Older eolas versions don't send intensity; 1.0 is the full boost.
 			intensity: typeof fp.intensity === 'number' ? fp.intensity : 1.0,
 		});
 	}

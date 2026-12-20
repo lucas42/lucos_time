@@ -989,12 +989,24 @@ describe('getCurrentItems', () => {
 			assert.equal(festivalItem(run('2026-12-10', periodsWith({}, {})), 'festival/1').intensity, 1);
 		});
 
-		it('only adds intensity to Festival items', () => {
+		it('gives every item an intensity, 1 for those that do not vary', () => {
 			const result = run('2026-12-10', periodsWith({ intensity: 0.5 }, { intensity: 1 }));
+			assert.ok(result.items.length > 1);
 			for (const item of result.items) {
-				assert.equal('intensity' in item, item.type === 'Festival', item.uri);
+				assert.equal(typeof item.intensity, 'number', item.uri);
+				if (item.type !== 'Festival') assert.equal(item.intensity, 1, item.uri);
 			}
 			assert.ok(result.seasonalFestivals.every(f => !('intensity' in f)));
+		});
+
+		it('gives a commemorated HistoricalEvent the intensity of its festival', () => {
+			const event = { uri: 'event/1', name: 'Nativity', type: 'HistoricalEvent' };
+			const cache = makeCache({ months: [dec, nov], calendars: gregorianCalendars(), festivals: [christmas],
+				festivalPeriods: periodsWith({ intensity: 0.5 }, { intensity: 1 }),
+				historicalEvents: new Map([['event/1', event]]), commemoratesMap: new Map([['festival/1', ['event/1']]]) });
+			const at = iso => getCurrentItems(cache, new Date(`${iso}T12:00:00Z`)).items.find(i => i.uri === 'event/1');
+			assert.equal(at('2026-12-10').intensity, 0.5);
+			assert.equal(at('2026-12-25').intensity, 1);
 		});
 	});
 });
