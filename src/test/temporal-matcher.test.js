@@ -375,6 +375,36 @@ describe('getCurrentItems', () => {
 		});
 	});
 
+	describe('Chinese calendar across a full year', () => {
+		const calendars = new Map([[CHINESE_CAL_URI, { uri: CHINESE_CAL_URI, name: 'Chinese', temporalId: 'chinese' }]]);
+		const codes = ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M06L', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12'];
+		const months = codes.map(code => ({ uri: `month/chinese/${code}`, name: code, type: 'Month', calendarUri: CHINESE_CAL_URI, temporalMonthCode: code }));
+		const newYear = { uri: 'festival/8', name: 'Chinese New Year', type: 'Festival', monthUri: 'month/chinese/M01', dayOfMonth: 1 };
+		const cache = makeCache({ months, calendars, festivals: [newYear] });
+		const at = iso => getCurrentItems(cache, new Date(`${iso}T12:00:00Z`));
+
+		// Chinese year 2025 (29 Jan 2025 - 16 Feb 2026) has a leap sixth month, M06L (25 Jul - 22 Aug 2025).
+		it('evaluates the calendar and matches exactly one month on every day, including the leap month', () => {
+			const seen = new Set();
+			for (let day = Temporal.PlainDate.from('2025-01-29'); Temporal.PlainDate.compare(day, '2026-02-17') < 0; day = day.add({ days: 1 })) {
+				const result = at(day.toString());
+				assert.ok(result.evaluated_calendars.includes('Chinese'), `Chinese not evaluated on ${day}`);
+				const current = result.items.filter(i => i.type === 'Month');
+				assert.equal(current.length, 1, `expected one month on ${day}`);
+				seen.add(current[0].name);
+			}
+			assert.deepEqual([...seen].sort(), [...codes].sort());
+			assert.equal(at('2025-08-01').items.find(i => i.type === 'Month').name, 'M06L');
+		});
+
+		it('makes Chinese New Year current on its day only', () => {
+			const isCurrent = iso => at(iso).items.some(i => i.uri === 'festival/8');
+			assert.ok(isCurrent('2026-02-17'));
+			assert.ok(!isCurrent('2026-02-16'));
+			assert.ok(!isCurrent('2026-02-18'));
+		});
+	});
+
 	describe('Multiple non-Gregorian calendars in cache', () => {
 		it('should evaluate all calendars with a temporalId', () => {
 			const allCalendars = new Map([
