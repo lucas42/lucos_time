@@ -1,5 +1,9 @@
 import { Temporal } from '@js-temporal/polyfill';
 
+// Fallback for calendars the polyfill can't evaluate (0.5.1 fails on Chinese months with Node 26's ICU).
+// Native Temporal lacks the plain 'islamic' calendar, so it can't simply replace the polyfill.
+const NativeTemporal = globalThis.Temporal;
+
 const TIME_ZONE = 'Europe/London';
 
 // Calendars whose temporal_id is populated in eolas are evaluated automatically.
@@ -24,6 +28,8 @@ export function getCurrentItems(cacheItems, now) {
 	if (!now) now = new Date();
 
 	const instant = Temporal.Instant.fromEpochMilliseconds(now.getTime());
+	// implByCalendar: calUri → the Temporal implementation that evaluated it (its values can't mix with the other's)
+	const implByCalendar = new Map();
 	// Base ZonedDateTime in London timezone with ISO calendar (used for dayOfWeek)
 	const zdtLondon = instant.toZonedDateTimeISO(TIME_ZONE);
 
@@ -63,12 +69,20 @@ export function getCurrentItems(cacheItems, now) {
 
 		// Eagerly probe monthCode and day so any polyfill bug throws here, not inside the inner loop.
 		// If a calendar throws, log it and skip rather than crashing the whole request.
-		let zdt;
-		try {
-			zdt = zdtLondon.withCalendar(cal.temporalId);
-			void zdt.monthCode;
-			void zdt.day;
-		} catch (e) {
+		let zdt, impl, error;
+		for (const candidate of [Temporal, NativeTemporal]) {
+			if (!candidate) continue;
+			try {
+				zdt = candidate.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(TIME_ZONE).withCalendar(cal.temporalId);
+				void zdt.monthCode;
+				void zdt.day;
+				impl = candidate;
+				break;
+			} catch (e) {
+				error ??= e;
+			}
+		}
+		if (!impl) {
 			const todayUtc = now.toISOString().slice(0, 10);
 			if (_polyfillWarnDate !== todayUtc) {
 				_polyfillWarnDate = todayUtc;
@@ -76,10 +90,11 @@ export function getCurrentItems(cacheItems, now) {
 			}
 			if (!_polyfillWarnedSet.has(cal.temporalId)) {
 				_polyfillWarnedSet.add(cal.temporalId);
-				console.error(`Skipping calendar ${cal.name} (${cal.temporalId}):`, e.message);
+				console.error(`Skipping calendar ${cal.name} (${cal.temporalId}):`, error.message);
 			}
 			continue;
 		}
+		implByCalendar.set(calUri, impl);
 		evaluatedCalendarNames.push(cal.name);
 		zdtByCalendar.set(calUri, zdt);
 
@@ -109,6 +124,7 @@ export function getCurrentItems(cacheItems, now) {
 
 		const zdt = zdtByCalendar.get(month.calendarUri);
 		if (!zdt) return false;
+		const T = implByCalendar.get(month.calendarUri);
 
 		// startDay null → match entire month
 		if (startDay === null) {
@@ -123,7 +139,7 @@ export function getCurrentItems(cacheItems, now) {
 		// (e.g. a period that started late last year and is still ongoing this year).
 		for (const year of [today.year, today.year - 1]) {
 			try {
-				const startDate = Temporal.PlainDate.from({
+				const startDate = T.PlainDate.from({
 					calendar: calId,
 					year,
 					monthCode: month.temporalMonthCode,
@@ -133,8 +149,8 @@ export function getCurrentItems(cacheItems, now) {
 				const spanDays = (durationDays !== null && durationDays > 1) ? durationDays - 1 : 0;
 				const endDate = spanDays > 0 ? startDate.add({ days: spanDays }) : startDate;
 
-				if (Temporal.PlainDate.compare(today, startDate) >= 0 &&
-					Temporal.PlainDate.compare(today, endDate) <= 0) {
+				if (T.PlainDate.compare(today, startDate) >= 0 &&
+					T.PlainDate.compare(today, endDate) <= 0) {
 					return true;
 				}
 			} catch {
@@ -152,7 +168,7 @@ export function getCurrentItems(cacheItems, now) {
 		const zdt = month && zdtByCalendar.get(month.calendarUri);
 		if (!zdt || !month.temporalMonthCode) return false;
 		try {
-			const first = Temporal.PlainDate.from({ calendar: zdt.calendarId, year: zdt.year, monthCode: month.temporalMonthCode, day: startDay ?? 1 });
+			const first = implByCalendar.get(month.calendarUri).PlainDate.from({ calendar: zdt.calendarId, year: zdt.year, monthCode: month.temporalMonthCode, day: startDay ?? 1 });
 			const length = startDay === null ? first.daysInMonth : Math.max(durationDays ?? 1, 1);
 			for (let i = 0; i < length; i++) {
 				// Year-agnostic key in the component's own calendar, so a day reached via a year-crossing
