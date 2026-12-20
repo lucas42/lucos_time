@@ -48,6 +48,7 @@ export function getContactsItems() {
 		name: event.person_name,
 		type: event.type,
 		cluster: `${CONTACTS_URL}${event.person_uri}`,
+		intensity: 1,
 	}));
 }
 

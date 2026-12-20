@@ -949,4 +949,64 @@ describe('getCurrentItems', () => {
 			}
 		});
 	});
+
+	describe('festival intensity', () => {
+		const dec = { uri: 'month/12', name: 'December', type: 'Month', calendarUri: GREGORIAN_CAL_URI, temporalMonthCode: 'M12' };
+		const nov = { uri: 'month/11', name: 'November', type: 'Month', calendarUri: GREGORIAN_CAL_URI, temporalMonthCode: 'M11' };
+		const christmas = { uri: 'festival/1', name: 'Christmas', type: 'Festival', monthUri: 'month/12', dayOfMonth: 25 };
+		const dayOnly = { uri: 'festival/9', name: 'Day Only', type: 'Festival', monthUri: 'month/11', dayOfMonth: 5 };
+		const periodsWith = (buildUp, full) => new Map([['festival/1', [
+			{ startMonthUri: 'month/12', startDay: 1, durationDays: 15, ...buildUp },
+			{ startMonthUri: 'month/12', startDay: 16, durationDays: 16, ...full },
+		]]]);
+		const run = (iso, festivalPeriods, festivals = [christmas, dayOnly]) =>
+			getCurrentItems(makeCache({ months: [dec, nov], calendars: gregorianCalendars(), festivals, festivalPeriods }), new Date(`${iso}T12:00:00Z`));
+		const festivalItem = (result, uri) => result.items.find(i => i.uri === uri);
+
+		it('uses the build-up intensity during the build-up only (10 Dec = 0.5)', () => {
+			assert.equal(festivalItem(run('2026-12-10', periodsWith({ intensity: 0.5 }, { intensity: 1 })), 'festival/1').intensity, 0.5);
+		});
+
+		it('uses 1.0 during the main period (20 Dec) and on the defining day (25 Dec)', () => {
+			const periods = periodsWith({ intensity: 0.5 }, { intensity: 1 });
+			assert.equal(festivalItem(run('2026-12-20', periods), 'festival/1').intensity, 1);
+			assert.equal(festivalItem(run('2026-12-25', periods), 'festival/1').intensity, 1);
+		});
+
+		it('takes the highest intensity among current periods', () => {
+			const overlapping = new Map([['festival/1', [
+				{ startMonthUri: 'month/12', startDay: 1, durationDays: 31, intensity: 0.3 },
+				{ startMonthUri: 'month/12', startDay: 10, durationDays: 5, intensity: 0.7 },
+			]]]);
+			assert.equal(festivalItem(run('2026-12-12', overlapping), 'festival/1').intensity, 0.7);
+		});
+
+		it('is 1.0 for a festival matched only by its defining day', () => {
+			assert.equal(festivalItem(run('2026-11-05', new Map()), 'festival/9').intensity, 1);
+		});
+
+		it('is 1.0 when a period carries no intensity', () => {
+			assert.equal(festivalItem(run('2026-12-10', periodsWith({}, {})), 'festival/1').intensity, 1);
+		});
+
+		it('gives every item an intensity, 1 for those that do not vary', () => {
+			const result = run('2026-12-10', periodsWith({ intensity: 0.5 }, { intensity: 1 }));
+			assert.ok(result.items.length > 1);
+			for (const item of result.items) {
+				assert.equal(typeof item.intensity, 'number', item.uri);
+				if (item.type !== 'Festival') assert.equal(item.intensity, 1, item.uri);
+			}
+			assert.ok(result.seasonalFestivals.every(f => !('intensity' in f)));
+		});
+
+		it('gives a commemorated HistoricalEvent the intensity of its festival', () => {
+			const event = { uri: 'event/1', name: 'Nativity', type: 'HistoricalEvent' };
+			const cache = makeCache({ months: [dec, nov], calendars: gregorianCalendars(), festivals: [christmas],
+				festivalPeriods: periodsWith({ intensity: 0.5 }, { intensity: 1 }),
+				historicalEvents: new Map([['event/1', event]]), commemoratesMap: new Map([['festival/1', ['event/1']]]) });
+			const at = iso => getCurrentItems(cache, new Date(`${iso}T12:00:00Z`)).items.find(i => i.uri === 'event/1');
+			assert.equal(at('2026-12-10').intensity, 0.5);
+			assert.equal(at('2026-12-25').intensity, 1);
+		});
+	});
 });
