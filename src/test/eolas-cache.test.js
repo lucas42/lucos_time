@@ -171,6 +171,14 @@ describe('buildCacheFromJson', () => {
 		assert.equal(periods[0].durationDays, 1);
 	});
 
+	it('should read intensity from a festival period, defaulting to 1.0 when absent', () => {
+		const withIntensity = [{ ...SAMPLE_FESTIVAL_PERIODS[0], intensity: 0.5 }];
+		assert.equal(buildCacheFromJson([], [], [], [], [], withIntensity).festivalPeriods.get(FESTIVAL_1_URI)[0].intensity, 0.5);
+		assert.equal(buildCacheFromJson([], [], [], [], [], SAMPLE_FESTIVAL_PERIODS).festivalPeriods.get(FESTIVAL_1_URI)[0].intensity, 1.0);
+		const zero = [{ ...SAMPLE_FESTIVAL_PERIODS[0], intensity: 0 }];
+		assert.equal(buildCacheFromJson([], [], [], [], [], zero).festivalPeriods.get(FESTIVAL_1_URI)[0].intensity, 0);
+	});
+
 	it('should group multiple periods under the same festival URI', () => {
 		const multiPeriods = [
 			{

@@ -33,10 +33,10 @@ export function getCurrentItems(cacheItems, now) {
 	const clusterByFestivalUri = new Map();
 
 	// cluster groups items that are really the same signal; by default an item is its own cluster.
-	function addItem(item, cluster = item.uri) {
+	function addItem(item, cluster = item.uri, extra = {}) {
 		if (seenUris.has(item.uri)) return;
 		seenUris.add(item.uri);
-		items.push({ uri: item.uri, name: item.name, type: item.type, cluster });
+		items.push({ uri: item.uri, name: item.name, type: item.type, cluster, ...extra });
 	}
 
 	// Match DayOfWeek — dayOfWeek is 1=Monday…7=Sunday in both Temporal and eolas
@@ -176,11 +176,14 @@ export function getCurrentItems(cacheItems, now) {
 			currentMonthUris.has(festival.monthUri) &&
 			(festival.dayOfMonth === null || festival.dayOfMonth === monthDayMap.get(festival.monthUri)));
 
-		const periodsCurrent = (cacheItems.festivalPeriods?.get(festival.uri) ?? []).some(isFestivalPeriodCurrent);
+		const currentPeriods = (cacheItems.festivalPeriods?.get(festival.uri) ?? []).filter(isFestivalPeriodCurrent);
+		const periodsCurrent = currentPeriods.length > 0;
 
 		if (dayMonthCurrent || periodsCurrent) {
 			const cluster = festival.monthUri ?? festival.uri;
-			addItem(festival, cluster);
+			// Highest intensity among current periods; the defining day alone is the full boost.
+			const intensity = periodsCurrent ? Math.max(...currentPeriods.map(p => p.intensity ?? 1.0)) : 1.0;
+			addItem(festival, cluster, { intensity });
 			clusterByFestivalUri.set(festival.uri, cluster);
 			currentFestivalUris.push(festival.uri);
 		}
