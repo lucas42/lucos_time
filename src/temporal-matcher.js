@@ -152,7 +152,8 @@ export function getCurrentItems(cacheItems, now) {
 			const first = Temporal.PlainDate.from({ calendar: zdt.calendarId, year: zdt.year, monthCode: month.temporalMonthCode, day: startDay ?? 1 });
 			const length = startDay === null ? first.daysInMonth : Math.max(durationDays ?? 1, 1);
 			for (let i = 0; i < length; i++) {
-				dates.add(first.add({ days: i }).withCalendar('iso8601').toString());
+				// Month-day only, so a day is counted once whichever year a year-crossing period lands it in.
+				dates.add(first.add({ days: i }).withCalendar('iso8601').toString().slice(5));
 			}
 			return true;
 		} catch {

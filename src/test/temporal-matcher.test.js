@@ -826,6 +826,22 @@ describe('getCurrentItems', () => {
 			assert.equal(entry.current, true);
 		});
 
+		it('counts a year-crossing period once against its defining day (New Year = 3)', () => {
+			const newYear = festival(7, 'New Year', janUri, 1);
+			const c = makeCache({
+				months: gregMonths,
+				calendars: gregorianCalendars(),
+				festivals: [newYear],
+				festivalPeriods: new Map([['festival/7', [{ startMonthUri: decUri, startDay: 31, durationDays: 3 }]]]),
+			});
+			const expectedCurrent = { '2026-06-01': false, '2026-12-30': false, '2026-12-31': true, '2027-01-01': true, '2027-01-02': true, '2027-01-03': false };
+			for (const [iso, current] of Object.entries(expectedCurrent)) {
+				const entry = find(getCurrentItems(c, new Date(`${iso}T12:00:00Z`)), 7);
+				assert.equal(entry.seasonLengthDays, 3, iso);
+				assert.equal(entry.current, current, iso);
+			}
+		});
+
 		it('current matches membership of items for every festival at several instants', () => {
 			for (const iso of ['2026-01-01', '2026-06-01', '2026-10-27', '2026-10-31', '2026-11-05', '2026-12-01', '2026-12-25', '2026-12-31']) {
 				const result = getCurrentItems(cache, new Date(`${iso}T12:00:00Z`));
