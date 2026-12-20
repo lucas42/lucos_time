@@ -30,11 +30,13 @@ export function getCurrentItems(cacheItems, now) {
 	const items = [];
 	const seenUris = new Set();
 	const currentFestivalUris = [];
+	const clusterByFestivalUri = new Map();
 
-	function addItem(item) {
+	// cluster groups items that are really the same signal; by default an item is its own cluster.
+	function addItem(item, cluster = item.uri) {
 		if (seenUris.has(item.uri)) return;
 		seenUris.add(item.uri);
-		items.push({ uri: item.uri, name: item.name, type: item.type });
+		items.push({ uri: item.uri, name: item.name, type: item.type, cluster });
 	}
 
 	// Match DayOfWeek — dayOfWeek is 1=Monday…7=Sunday in both Temporal and eolas
@@ -177,7 +179,9 @@ export function getCurrentItems(cacheItems, now) {
 		const periodsCurrent = (cacheItems.festivalPeriods?.get(festival.uri) ?? []).some(isFestivalPeriodCurrent);
 
 		if (dayMonthCurrent || periodsCurrent) {
-			addItem(festival);
+			const cluster = festival.monthUri ?? festival.uri;
+			addItem(festival, cluster);
+			clusterByFestivalUri.set(festival.uri, cluster);
 			currentFestivalUris.push(festival.uri);
 		}
 
@@ -206,7 +210,7 @@ export function getCurrentItems(cacheItems, now) {
 		for (const eventUri of commemorated) {
 			const event = cacheItems.historicalEvents.get(eventUri);
 			if (event) {
-				addItem(event);
+				addItem(event, clusterByFestivalUri.get(festivalUri));
 			}
 		}
 	}

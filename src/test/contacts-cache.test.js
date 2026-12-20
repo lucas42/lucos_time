@@ -140,6 +140,7 @@ describe('contacts-cache', () => {
 			assert.ok(items[0].uri.endsWith('/people/42'), `Expected URI to end with /people/42, got: ${items[0].uri}`);
 			assert.equal(items[0].name, 'Alice Smith');
 			assert.equal(items[0].type, 'birthday');
+			assert.equal(items[0].cluster, items[0].uri);
 			assert.ok(items[1].uri.endsWith('/people/17'));
 			assert.equal(items[1].name, 'Bob Jones');
 			assert.equal(items[1].type, 'anniversary');
