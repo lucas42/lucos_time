@@ -142,6 +142,26 @@ export function getCurrentItems(cacheItems, now) {
 		return false;
 	}
 
+	// Adds the ISO dates of a month/day span (in the calendar of `zdt`) for the year containing today to `dates`.
+	// startDay null → whole month; otherwise durationDays (null = 1) days from startDay.
+	// Returns true if the component could be evaluated.
+	function addSpanDates(dates, month, startDay, durationDays) {
+		const zdt = month && zdtByCalendar.get(month.calendarUri);
+		if (!zdt || !month.temporalMonthCode) return false;
+		try {
+			const first = Temporal.PlainDate.from({ calendar: zdt.calendarId, year: zdt.year, monthCode: month.temporalMonthCode, day: startDay ?? 1 });
+			const length = startDay === null ? first.daysInMonth : Math.max(durationDays ?? 1, 1);
+			for (let i = 0; i < length; i++) {
+				dates.add(first.add({ days: i }).withCalendar('iso8601').toString());
+			}
+			return true;
+		} catch {
+			return false; // Month or day doesn't exist in this year (e.g. leap month)
+		}
+	}
+
+	const seasonalFestivals = [];
+
 	// Match Festivals — additive: current if day_of_month/month matches OR any FestivalPeriod matches.
 	// day_of_month/month models the festival's defining day and is always checked.
 	// FestivalPeriods model additional thematic windows and are checked independently.
@@ -156,6 +176,24 @@ export function getCurrentItems(cacheItems, now) {
 		if (dayMonthCurrent || periodsCurrent) {
 			addItem(festival);
 			currentFestivalUris.push(festival.uri);
+		}
+
+		const seasonDates = new Set();
+		let evaluable = false;
+		if (festival.monthUri) {
+			evaluable = addSpanDates(seasonDates, monthByUri.get(festival.monthUri), festival.dayOfMonth, 1) || evaluable;
+		}
+		for (const period of cacheItems.festivalPeriods?.get(festival.uri) ?? []) {
+			if (!period.startMonthUri) continue;
+			evaluable = addSpanDates(seasonDates, monthByUri.get(period.startMonthUri), period.startDay, period.durationDays) || evaluable;
+		}
+		if (evaluable) {
+			seasonalFestivals.push({
+				uri: festival.uri,
+				name: festival.name,
+				current: dayMonthCurrent || periodsCurrent,
+				seasonLengthDays: seasonDates.size,
+			});
 		}
 	}
 
@@ -172,6 +210,7 @@ export function getCurrentItems(cacheItems, now) {
 
 	return {
 		items,
+		seasonalFestivals,
 		evaluated_calendars: evaluatedCalendarNames,
 		timezone: TIME_ZONE,
 		as_of: now.toISOString(),
