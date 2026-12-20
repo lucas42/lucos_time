@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { Temporal } from '@js-temporal/polyfill';
 import { getCurrentItems } from '../temporal-matcher.js';
 
 function makeCache({
@@ -751,6 +752,87 @@ describe('getCurrentItems', () => {
 			// Should not crash, and festival should not be matched
 			const result = getCurrentItems(cache, now);
 			assert.equal(result.items.filter(i => i.type === 'Festival').length, 0);
+		});
+	});
+
+	describe('seasonalFestivals', () => {
+		const month = (n, code, cal = GREGORIAN_CAL_URI) => ({ uri: `month/${n}`, name: `M${n}`, type: 'Month', calendarUri: cal, temporalMonthCode: code });
+		const octUri = 'month/10', novUri = 'month/11', decUri = 'month/12', janUri = 'month/1';
+		const gregMonths = [month(1, 'M01'), month(2, 'M02'), month(10, 'M10'), month(11, 'M11'), month(12, 'M12')];
+		const festival = (n, name, monthUri, dayOfMonth) => ({ uri: `festival/${n}`, name, type: 'Festival', monthUri, dayOfMonth });
+		const christmas = festival(1, 'Christmas', decUri, 25);
+		const allhalloween = festival(2, 'Allhalloween', octUri, 31);
+		const singleDay = festival(3, 'Single', novUri, 5);
+		const easter = festival(10, 'Easter', null, null);
+		const periods = new Map([
+			['festival/1', [
+				{ startMonthUri: decUri, startDay: 1, durationDays: 15 },
+				{ startMonthUri: decUri, startDay: 16, durationDays: 16 },
+			]],
+			['festival/2', [{ startMonthUri: octUri, startDay: 25, durationDays: 10 }]],
+		]);
+		const cache = makeCache({
+			months: gregMonths,
+			calendars: gregorianCalendars(),
+			festivals: [christmas, allhalloween, singleDay, easter],
+			festivalPeriods: periods,
+		});
+		const find = (result, n) => result.seasonalFestivals.find(f => f.uri === `festival/${n}`);
+
+		it('unions overlapping components for Christmas (31 days)', () => {
+			assert.equal(find(getCurrentItems(cache, new Date('2026-12-01T12:00:00Z')), 1).seasonLengthDays, 31);
+		});
+
+		it('flags Christmas current on 1 Dec and 31 Dec but not 1 Jan', () => {
+			assert.equal(find(getCurrentItems(cache, new Date('2026-12-01T12:00:00Z')), 1).current, true);
+			assert.equal(find(getCurrentItems(cache, new Date('2026-12-31T12:00:00Z')), 1).current, true);
+			assert.equal(find(getCurrentItems(cache, new Date('2027-01-01T12:00:00Z')), 1).current, false);
+		});
+
+		it('counts Allhalloween as 10 days since the defining day is inside the period', () => {
+			assert.equal(find(getCurrentItems(cache, new Date('2026-10-31T12:00:00Z')), 2).seasonLengthDays, 10);
+		});
+
+		it('gives a single-day festival a season of 1', () => {
+			assert.equal(find(getCurrentItems(cache, new Date('2026-06-01T12:00:00Z')), 3).seasonLengthDays, 1);
+		});
+
+		it('omits festivals with no evaluable component', () => {
+			assert.equal(find(getCurrentItems(cache, new Date('2026-06-01T12:00:00Z')), 10), undefined);
+		});
+
+		it('omits festivals whose month is in an unevaluated calendar', () => {
+			const c = makeCache({
+				months: [month(50, 'M01', HIJRI_CAL_URI)],
+				calendars: gregorianCalendars(),
+				festivals: [festival(12, 'Ramadan', 'month/50', null)],
+			});
+			assert.deepEqual(getCurrentItems(c, new Date('2026-06-01T12:00:00Z')).seasonalFestivals, []);
+		});
+
+		it('uses the whole month length for a whole-month festival in a non-ISO calendar', () => {
+			const kislev = month(60, 'M03', HEBREW_CAL_URI);
+			const c = makeCache({
+				months: [kislev],
+				calendars: new Map([[HEBREW_CAL_URI, { uri: HEBREW_CAL_URI, name: 'Hebrew', temporalId: 'hebrew' }]]),
+				festivals: [festival(13, 'Kislevfest', 'month/60', null)],
+			});
+			const now = new Date('2026-12-01T12:00:00Z');
+			const year = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO('Europe/London').withCalendar('hebrew').year;
+			const expected = Temporal.PlainDate.from({ calendar: 'hebrew', year, monthCode: 'M03', day: 1 }).daysInMonth;
+			const entry = find(getCurrentItems(c, now), 13);
+			assert.equal(entry.seasonLengthDays, expected);
+			assert.ok(entry.seasonLengthDays === 29 || entry.seasonLengthDays === 30);
+			assert.equal(entry.current, true);
+		});
+
+		it('current matches membership of items for every festival at several instants', () => {
+			for (const iso of ['2026-01-01', '2026-06-01', '2026-10-27', '2026-10-31', '2026-11-05', '2026-12-01', '2026-12-25', '2026-12-31']) {
+				const result = getCurrentItems(cache, new Date(`${iso}T12:00:00Z`));
+				for (const f of result.seasonalFestivals) {
+					assert.equal(f.current, result.items.some(i => i.uri === f.uri), `${f.uri} on ${iso}`);
+				}
+			}
 		});
 	});
 });
