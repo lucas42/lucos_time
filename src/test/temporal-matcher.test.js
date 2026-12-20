@@ -842,6 +842,18 @@ describe('getCurrentItems', () => {
 			}
 		});
 
+		it('counts a year-crossing period once in a non-ISO calendar (Hebrew: 1 Tishrei + 3 days from 29 Elul = 3)', () => {
+			const tishrei = month(61, 'M01', HEBREW_CAL_URI);
+			const elul = month(62, 'M12', HEBREW_CAL_URI);
+			const c = makeCache({
+				months: [tishrei, elul],
+				calendars: new Map([[HEBREW_CAL_URI, { uri: HEBREW_CAL_URI, name: 'Hebrew', temporalId: 'hebrew' }]]),
+				festivals: [festival(14, 'Rosh Hashanah-ish', 'month/61', 1)],
+				festivalPeriods: new Map([['festival/14', [{ startMonthUri: 'month/62', startDay: 29, durationDays: 3 }]]]),
+			});
+			assert.equal(find(getCurrentItems(c, new Date('2026-12-01T12:00:00Z')), 14).seasonLengthDays, 3);
+		});
+
 		it('current matches membership of items for every festival at several instants', () => {
 			for (const iso of ['2026-01-01', '2026-06-01', '2026-10-27', '2026-10-31', '2026-11-05', '2026-12-01', '2026-12-25', '2026-12-31']) {
 				const result = getCurrentItems(cache, new Date(`${iso}T12:00:00Z`));
