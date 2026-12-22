@@ -5,7 +5,7 @@ ENV VERSION=$VERSION
 WORKDIR /web/lucos/time
 
 COPY src/package* ./
-RUN npm install
+RUN npm ci
 COPY src .
 
 ## Run the build step and then delete everything which only gets used for the build
