@@ -144,7 +144,9 @@ http.createServer(async (req, res) => {
 				output.checks.media.ok = true;
 			} catch (error) {
 				output.checks.media.ok = false;
-				output.checks.media.debug = error.message;
+				output.checks.media.debug = error.cause
+					? `${error.message}: ${error.cause.code || error.cause.message}`
+					: error.message;
 			}
 			res.writeHead(200, {'Content-Type': 'application/json' });
 			res.write(JSON.stringify(output));
