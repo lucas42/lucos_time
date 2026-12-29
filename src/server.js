@@ -1,7 +1,7 @@
  import { promises as fs } from 'fs';
  import querystring from 'querystring';
  import http from 'http';
- import { startCache as startEolasCache, refreshCache as refreshEolasCache, getCache as getEolasCache, getCacheStatus as getEolasCacheStatus } from './eolas-cache.js';
+ import { startCache as startEolasCache, getCache as getEolasCache, getCacheStatus as getEolasCacheStatus } from './eolas-cache.js';
  import { startContactsCache, getContactsItems, getContactsCacheStatus } from './contacts-cache.js';
  import { getCurrentItems } from './temporal-matcher.js';
 
@@ -66,16 +66,6 @@ http.createServer(async (req, res) => {
 		case "/now":
 			res.writeHead(200, {'Content-Type': "application/json", 'Access-Control-Allow-Origin': "*"});
 			res.write(JSON.stringify(new Date().getTime()));
-			res.end();
-			break;
-		case "/refresh-eolas-cache":
-			if (req.method !== 'POST') {
-				res.sendError(405, 'Method Not Allowed');
-				break;
-			}
-			await refreshEolasCache();
-			res.writeHead(200, {'Content-Type': 'application/json'});
-			res.write(JSON.stringify({ ok: true, status: getEolasCacheStatus() }));
 			res.end();
 			break;
 		case "/current-items": {

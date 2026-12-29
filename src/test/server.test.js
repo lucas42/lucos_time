@@ -7,12 +7,12 @@ import { fileURLToPath } from 'node:url';
 const PORT = 8765;
 
 // Resolves to the status code, or rejects if the server has gone away
-function get(path) {
+function get(path, method = 'GET') {
 	return new Promise((resolve, reject) => {
-		http.get({ host: '127.0.0.1', port: PORT, path, agent: false }, res => {
+		http.request({ host: '127.0.0.1', port: PORT, path, method, agent: false }, res => {
 			res.resume();
 			resolve(res.statusCode);
-		}).on('error', reject);
+		}).on('error', reject).end();
 	});
 }
 
@@ -41,5 +41,9 @@ describe('server', () => {
 	it('refuses an unparseable path and carries on serving', async () => {
 		assert.equal(await get('//'), 400);
 		assert.equal(await get('/now'), 200);
+	});
+
+	it('has no route for triggering a cache refresh', async () => {
+		assert.equal(await get('/refresh-eolas-cache', 'POST'), 404);
 	});
 });
