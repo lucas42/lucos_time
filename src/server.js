@@ -38,7 +38,13 @@ http.createServer(async (req, res) => {
 	if (req.headers.cookie) {
 		cookies = querystring.parse(req.headers.cookie, '; ');
 	}
-	var url_parts = new URL(req.url, 'http://localhost');
+	let url_parts;
+	try {
+		url_parts = new URL(req.url, 'http://localhost');
+	} catch {
+		res.sendError(400, 'Bad Request');
+		return;
+	}
 	var path = url_parts.pathname;
 	var params = url_parts.searchParams;
 	switch (path) {
