@@ -45,7 +45,6 @@ export function getContactsEvents() {
 export function getContactsItems() {
 	return cache.events.map(event => ({
 		uri: `${CONTACTS_URL}${event.person_uri}`,
-		name: event.person_name,
 		type: event.type,
 		cluster: `${CONTACTS_URL}${event.person_uri}`,
 		intensity: 1,

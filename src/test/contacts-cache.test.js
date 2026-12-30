@@ -128,7 +128,7 @@ describe('contacts-cache', () => {
 			assert.equal(items.length, 0);
 		});
 
-		it('maps events to {uri, name, type} with absolute URI', async () => {
+		it('maps events to {uri, type, cluster, intensity} only', async () => {
 			mock.method(global, 'fetch', async () => ({
 				ok: true,
 				json: async () => SAMPLE_EVENTS,
@@ -138,12 +138,12 @@ describe('contacts-cache', () => {
 			const items = getContactsItems();
 			assert.equal(items.length, 2);
 			assert.ok(items[0].uri.endsWith('/people/42'), `Expected URI to end with /people/42, got: ${items[0].uri}`);
-			assert.equal(items[0].name, 'Alice Smith');
+			assert.equal('name' in items[0], false);
 			assert.equal(items[0].type, 'birthday');
 			assert.equal(items[0].cluster, items[0].uri);
 			assert.ok(items.every(i => i.intensity === 1));
 			assert.ok(items[1].uri.endsWith('/people/17'));
-			assert.equal(items[1].name, 'Bob Jones');
+			assert.equal('name' in items[1], false);
 			assert.equal(items[1].type, 'anniversary');
 		});
 	});
